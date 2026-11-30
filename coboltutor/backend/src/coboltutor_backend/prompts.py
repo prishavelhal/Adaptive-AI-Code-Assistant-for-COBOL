@@ -4,6 +4,7 @@ All prompt wording lives in this file, so changing how the tutor behaves only
 means editing it here. The functions are pure (no I/O), which makes them easy
 to unit test.
 """
+
 from dataclasses import dataclass
 
 from .config import Settings
@@ -194,9 +195,10 @@ STYLE_DIMENSIONS: tuple[_StyleDimension, ...] = (
     ),
 )
 
+
 def build_style_instructions(profile: StyleProfile | None) -> str:
     """Turn a StyleProfile into an extra system prompt instruction for the LLM.
-    
+
     Silder values 1-2 select the "low" style and 4-5 is "high" style. 3, neutral,
     adds nothing. Returns "" when there is nothing to adapt at all.
     """
@@ -204,17 +206,17 @@ def build_style_instructions(profile: StyleProfile | None) -> str:
     if profile is None:
         return ""
 
-    # lines is a list of strings that define the dimension, its strength, and the pole  
-    # statement and guidance lines is then handed to the LLM as part of the system 
+    # lines is a list of strings that define the dimension, its strength, and the pole
+    # statement and guidance lines is then handed to the LLM as part of the system
     # prompt to adapt its responses to the learner's style
     lines: list[str] = []
-    for dim in STYLE_DIMENSIONS: # for each dimension
+    for dim in STYLE_DIMENSIONS:  # for each dimension
         value: int = getattr(profile, dim.field)
         if value == 3:
             continue  # neutral, no adaptation
 
             pole = dim.low if value < 3 else dim.high
-            strength = "strongly " if abs(value - 3) == 2 else "" # for 1 or 5 its "strong"
+            strength = "strongly " if abs(value - 3) == 2 else ""  # for 1 or 5 its "strong"
 
             lines.append(
                 f" - {dim.label}: {strength} {pole.name}. They identify with: "
