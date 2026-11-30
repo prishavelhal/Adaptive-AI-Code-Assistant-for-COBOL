@@ -133,8 +133,8 @@ STYLE_DIMENSIONS: tuple[_StyleDimension, ...] = (
                 "Despite the risks, I use features in technology that haven't been proven to work."
             ),
             guidance=(
-                "Focus on what they can do with the code. Mention risks briefly, only when they "
-                "matter."
+                "Focus on what they can do with the code. Only mention risks when they are easy "
+                "to miss or hard to undo."
             ),
         ),
     ),
@@ -193,6 +193,48 @@ STYLE_DIMENSIONS: tuple[_StyleDimension, ...] = (
         ),
     ),
 )
+
+def build_style_instructions(profile: StyleProfile | None) -> str:
+    """Turn a StyleProfile into an extra system prompt instruction for the LLM.
+    
+    Silder values 1-2 select the "low" style and 4-5 is "high" style. 3, neutral,
+    adds nothing. Returns "" when there is nothing to adapt at all.
+    """
+
+    if profile is None:
+        return ""
+
+    # lines is a list of strings that define the dimension, its strength, and the pole statement and guidance
+    # lines is then handed to the LLM as part of the system prompt to adapt its responses to the learner's style
+    lines: list[str] = []
+    for dim in STYLE_DIMENSIONS: # for each dimension
+        value: int = getattr(profile, dim.field)
+        if value == 3:
+            continue  # neutral, no adaptation
+
+            pole = dim.low if value < 3 else dim.high
+            strength = "strongly " if abs(value - 3) == 2 else "" # for 1 or 5 its "strong"
+
+            lines.append(
+                f" - {dim.label}: {strength} {pole.name}. They identify with: "
+                f'"{pole.statement}" {pole.guidance}'
+            )
+
+        if not lines:
+            return ""
+        return (
+            "About this learner:\n"
+            "Research has shown that people have diverse problem-solving styles. This learner "
+            "described theirs below. Adapt the structure, level of detail, and tone of your "
+            "answers to it. Never change facts or accuracy to fit a style.\n" + "\n".join(lines)
+        )
+
+
+def build_system_prompt(profile: StyleProfile | None) -> str:
+    """The base SYSTEM_PROMPT, plus style instructions when the profile calls for them."""
+
+    style = build_style_instructions(profile)
+    return f"{SYSTEM_PROMPT}\n{style}\n" if style else SYSTEM_PROMPT
 
 
 def _fence_for(code: str) -> str:
