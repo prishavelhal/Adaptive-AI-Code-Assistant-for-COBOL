@@ -1,7 +1,7 @@
 """Tests for our style profile and prompts adapting to the profile
 
 NONE OF THESE CALL THE MODEL! Whether Granite actually follows
-the instructions is going to be done with evalutaion, not unit tests. 
+the instructions is going to be done with evaluation, not unit tests.
 """
 
 import pytest
@@ -26,6 +26,7 @@ ALL_HIGH = StyleProfile(
 
 # --- Test prompt adaptation to style profiles ---------------------------------
 
+
 def test_missing_profile_uses_base_prompt() -> None:
     assert build_system_prompt(None) == SYSTEM_PROMPT
 
@@ -40,6 +41,7 @@ def test_opposite_profiles_build_different_prompts() -> None:
     for dim in STYLE_DIMENSIONS:
         assert dim.low.guidance in low and dim.low.guidance not in high
         assert dim.high.guidance in high and dim.high.guidance not in low
+
 
 @pytest.mark.parametrize(
     ("value", "strength"), [(1, "strongly"), (2, "somewhat"), (4, "somewhat"), (5, "strongly")]
@@ -95,7 +97,8 @@ def test_invalid_profile_value_returns_422(client: TestClient, bad_value: object
     res = client.post(
         "/api/chat",
         json={
-            "messages": [{"role": "user", "content": "hi"}], "profile": {"self_efficacy": bad_value}
+            "messages": [{"role": "user", "content": "hi"}],
+            "profile": {"self_efficacy": bad_value},
         },
     )
     assert res.status_code == 422
