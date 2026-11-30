@@ -223,14 +223,14 @@ def build_style_instructions(profile: StyleProfile | None) -> str:
                 f'"{pole.statement}" {pole.guidance}'
             )
 
-        if not lines:
-            return ""
-        return (
-            "About this learner:\n"
-            "Research has shown that people have diverse problem-solving styles. This learner "
-            "described theirs below. Adapt the structure, level of detail, and tone of your "
-            "answers to it. Never change facts or accuracy to fit a style.\n" + "\n".join(lines)
-        )
+    if not lines:
+        return ""
+    return (
+        "About this learner:\n"
+        "Research has shown that people have diverse problem-solving styles. This learner "
+        "described theirs below. Adapt the structure, level of detail, and tone of your "
+        "answers to it. Never change facts or accuracy to fit a style.\n" + "\n".join(lines)
+    )
 
 
 def build_system_prompt(profile: StyleProfile | None) -> str:
