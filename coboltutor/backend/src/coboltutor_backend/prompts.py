@@ -63,7 +63,7 @@ class _StyleDimension:
 STYLE_DIMENSIONS: tuple[_StyleDimension, ...] = (
     _StyleDimension(
         field="learning_style",
-        label="Learning Style",
+        label="Learning style",
         low=_StylePole(
             name="process-oriented",
             statement=(
