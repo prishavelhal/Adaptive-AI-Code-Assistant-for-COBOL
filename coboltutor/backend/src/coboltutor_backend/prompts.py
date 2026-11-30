@@ -7,7 +7,7 @@ to unit test.
 from dataclasses import dataclass
 
 from .config import Settings
-from .schemas import ChatMessage, ChatRequest, CodeContext, StyleProfile 
+from .schemas import ChatMessage, ChatRequest, CodeContext, StyleProfile
 
 # The system prompt is the model's standing instructions for every request.
 # Granite follows plain, direct instructions well, so this is a short list of
@@ -204,8 +204,9 @@ def build_style_instructions(profile: StyleProfile | None) -> str:
     if profile is None:
         return ""
 
-    # lines is a list of strings that define the dimension, its strength, and the pole statement and guidance
-    # lines is then handed to the LLM as part of the system prompt to adapt its responses to the learner's style
+    # lines is a list of strings that define the dimension, its strength, and the pole  
+    # statement and guidance lines is then handed to the LLM as part of the system 
+    # prompt to adapt its responses to the learner's style
     lines: list[str] = []
     for dim in STYLE_DIMENSIONS: # for each dimension
         value: int = getattr(profile, dim.field)
