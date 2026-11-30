@@ -215,13 +215,13 @@ def build_style_instructions(profile: StyleProfile | None) -> str:
         if value == 3:
             continue  # neutral, no adaptation
 
-            pole = dim.low if value < 3 else dim.high
-            strength = "strongly " if abs(value - 3) == 2 else ""  # for 1 or 5 its "strong"
+        pole = dim.low if value < 3 else dim.high
+        strength = "strongly " if value in (1, 5) else "somewhat"  # for 1 or 5 its "strong"
 
-            lines.append(
-                f" - {dim.label}: {strength} {pole.name}. They identify with: "
-                f'"{pole.statement}" {pole.guidance}'
-            )
+        lines.append(
+            f" - {dim.label}: {strength} {pole.name}. They identify with: "
+            f'"{pole.statement}" {pole.guidance}'
+        )
 
     if not lines:
         return ""
@@ -322,7 +322,7 @@ def build_messages(request: ChatRequest, settings: Settings) -> list[dict[str, s
       1. Keep only the most recent ``max_history_messages`` turns.
       2. Include code in full only for the most recent message that has code
          attached. That is almost always the code the user is asking about now.
-      3. Put the system prompt first.
+      3. Put the system prompt first, adapted to the learner's profile if one was sent.
     """
     history = request.messages[-settings.max_history_messages :]
 
@@ -336,7 +336,10 @@ def build_messages(request: ChatRequest, settings: Settings) -> list[dict[str, s
         None,
     )
 
-    messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages: list[dict[str, str]] = [
+        {"role": "system", "content": build_system_prompt(request.profile)}
+    ]
+
     for i, msg in enumerate(history):
         if msg.role == "user":
             content = _render_user_message(
