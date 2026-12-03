@@ -79,3 +79,6 @@ The Vue components run in a sandboxed webview, not a normal browser tab. Treat t
 | State and lifecycle | Webviews are destroyed when hidden unless `retainContextWhenHidden` is on, which is memory-heavy. | Keep preferences and quiz progress in the host (`globalState`), and send them on load. Use `getState()` and `setState()` for the draft question. Re-send selection status and in-progress request state when the view reappears. |
 | Editor edge cases | Selection and file changes come from editor events. | Define empty or error states for no editor, a non-COBOL file, and a very large selection. |
 | Testing | CSP, theming, and resource loading only behave realistically inside VS Code. | Build with a mocked host harness that replays `streamChunk` events, then verify in the Extension Development Host. |
+
+## 6. Figma Design File
+https://www.figma.com/design/OznfpeNIOKC6WR8yrVS21j/Adaptive-AI-VS-Code-Extension?node-id=0-1&p=f&t=RFfL331FSakksasP-0
