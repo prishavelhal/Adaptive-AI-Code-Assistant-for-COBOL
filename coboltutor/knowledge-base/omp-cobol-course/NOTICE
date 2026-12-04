@@ -1,0 +1,14 @@
+COBOL Programming Course (courses #1-#4), by the Open Mainframe Project
+https://github.com/openmainframeproject/cobol-programming-course
+Copied from commit 780b1c9624e066b9d784a738896e493282c5fbf4 on 2026-12-04.
+
+Licensed under the Creative Commons Attribution 4.0 International License
+(CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+Changes: only the four course Markdown files were copied, in the same folder
+layout as the original repository (so citations can link to the matching page
+on GitHub). Images were not copied. The text itself is unchanged; at ingestion
+time the loader drops YAML front matter, LaTeX page breaks, and image links
+before chunking.
+
+This file has no extension on purpose, so coboltutor-ingest does not index it.

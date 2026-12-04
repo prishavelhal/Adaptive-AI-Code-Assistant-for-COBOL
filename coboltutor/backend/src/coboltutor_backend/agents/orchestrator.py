@@ -4,30 +4,45 @@ Pipeline (each step announces itself with a `stage` event before it runs):
 
     1. analyze  - Analyzer agent (no model call) on the code attached to the
                   latest user message that has code
-    2. explain  - Explainer agent, streamed as `token` events
-    3. verify   - Critic agent checks the finished answer (only when code was
+    2. retrieve - RAG: look up documentation passages relevant to the question
+                  (only when RAG is enabled; see rag/ and config.rag_enabled)
+    3. explain  - Explainer agent, streamed as `token` events, with the
+                  retrieved passages and the analysis added to the prompt
+    4. verify   - Critic agent checks the finished answer (only when code was
                   attached, since there is nothing to check it against otherwise)
 
-Later steps (retrieve) slot in as more stages. The events are the same ones
-/api/chat sends (token, done, error, see sse.py), plus:
+The events are the same ones /api/chat sends (token, done, error, see sse.py),
+plus:
 
     stage         {"name": str}                  - the pipeline started this step
+    sources       {"sources": [...]}             - the passages given to the model,
+                                                   each {label, source_id, title,
+                                                   url, location, score}; sent only
+                                                   when at least one was found
     verification  {"issues": [...],              - the Critic's findings; each issue
                    "reviewed_by_model": bool}      is {source, message, line}
 
-`verification` is always sent *before* `done`: the extension stops reading the
-stream as soon as it sees `done` (extension/src/backendClient.ts), so anything
-after it would be lost.
+`sources` and `verification` are always sent *before* `done`: the extension
+stops reading the stream as soon as it sees `done`
+(extension/src/backendClient.ts), so anything after it would be lost.
+
+Retrieval is best-effort: if the database or embedding server is down, or
+nothing has been ingested yet, the problem is logged and the question is
+answered without passages, exactly as before RAG existed.
 
 Errors are turned into user-facing text by the same function /api/chat uses,
 which main.py passes in, so both endpoints report problems identically.
 """
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator, Callable
 
 from ..config import Settings
 from ..llm import AnswerTruncatedError, EmptyAnswerError, LLMClient
+from ..rag.context import fit_chunks, render_context, sources_event_payload
+from ..rag.models import RetrievedChunk
+from ..rag.retriever import Retriever
 from ..schemas import ChatRequest, CodeContext
 from ..sse import format_sse
 from .analyzer import CodeAnalysis, analyze
@@ -53,14 +68,44 @@ def latest_code_context(request: ChatRequest) -> CodeContext | None:
     return None
 
 
+async def retrieve_passages(
+    retriever: Retriever, request: ChatRequest, ctx: CodeContext | None
+) -> list[RetrievedChunk]:
+    """Run retrieval for the latest question; never raises.
+
+    Any failure (database down, embedding model missing, index not built or
+    built with another model) is logged and treated as "no passages", so RAG
+    trouble can never stop the tutor from answering. A timeout covers a
+    server that accepts the connection but never answers.
+    """
+    question = request.messages[-1].content
+    try:
+        return await asyncio.wait_for(
+            retriever.retrieve(question, ctx.code if ctx is not None else None),
+            timeout=_RETRIEVE_TIMEOUT_SECONDS,
+        )
+    except Exception as exc:
+        logger.warning("retrieval failed; answering without passages: %s", exc)
+        return []
+
+
+# Upper bound on the retrieve stage. Generous because the first request after
+# startup may need to load the embedding model into memory.
+_RETRIEVE_TIMEOUT_SECONDS = 30.0
+
+
 async def run_pipeline(
     request: ChatRequest,
     settings: Settings,
     llm: LLMClient,
     describe_error: ErrorDescriber,
     agent_settings: AgentSettings | None = None,
+    retriever: Retriever | None = None,
 ) -> AsyncIterator[str]:
-    """Yield the SSE-formatted events for one agent-chat request."""
+    """Yield the SSE-formatted events for one agent-chat request.
+
+    ``retriever`` is None when RAG is disabled; the retrieve stage is skipped.
+    """
     agent_settings = agent_settings or AgentSettings()
     try:
         # --- 1. Analyzer -----------------------------------------------------
@@ -68,15 +113,28 @@ async def run_pipeline(
         ctx = latest_code_context(request)
         analysis: CodeAnalysis | None = analyze(ctx) if ctx is not None else None
 
-        # --- 2. Explainer ----------------------------------------------------
+        # --- 2. Retrieve (RAG) -------------------------------------------------
+        retrieved_context = ""
+        if retriever is not None:
+            yield format_sse("stage", {"name": "retrieve"})
+            found = await retrieve_passages(retriever, request, ctx)
+            # Decide once which passages fit the prompt budget, and use that
+            # same list for the prompt and the sources event, so every [Sn]
+            # label the model cites can be looked up by the extension.
+            kept = fit_chunks(found, settings.rag_max_context_chars)
+            if kept:
+                retrieved_context = render_context(kept, settings.rag_max_context_chars)
+                yield format_sse("sources", sources_event_payload(kept))
+
+        # --- 3. Explainer ----------------------------------------------------
         yield format_sse("stage", {"name": "explain"})
         # Keep the full answer: the Critic needs it once streaming is finished.
         answer_parts: list[str] = []
-        async for text in explain(request, analysis, settings, llm):
+        async for text in explain(request, analysis, settings, llm, retrieved_context):
             answer_parts.append(text)
             yield format_sse("token", {"text": text})
 
-        # --- 3. Critic -------------------------------------------------------
+        # --- 4. Critic -------------------------------------------------------
         # Only when there is code to check against. A general question
         # ("what is COMP-3?") has no code, so there is nothing to verify.
         if ctx is not None and analysis is not None:

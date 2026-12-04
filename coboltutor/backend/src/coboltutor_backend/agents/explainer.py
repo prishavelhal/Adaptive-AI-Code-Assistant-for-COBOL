@@ -36,21 +36,38 @@ def load_prompt(name: str) -> str:
 
 
 def build_explainer_messages(
-    request: ChatRequest, analysis: CodeAnalysis | None, settings: Settings
+    request: ChatRequest,
+    analysis: CodeAnalysis | None,
+    settings: Settings,
+    retrieved_context: str = "",
 ) -> list[dict[str, str]]:
-    """The existing /api/chat messages, with the analysis note added to the last user turn."""
-    messages = build_messages(request, settings)
-    if analysis is None or analysis.is_empty:
-        return messages  # nothing useful found: behave exactly like /api/chat
+    """The existing /api/chat messages, with notes added to the last user turn.
 
-    note = load_prompt("explainer_analysis.md").replace(
-        _ANALYSIS_PLACEHOLDER, render_analysis(analysis)
-    )
+    Two optional notes, in this order, in front of the user's question:
+      1. ``retrieved_context``: documentation passages from the RAG retrieve
+         stage, already formatted by rag.context.render_context (labelled
+         [S1], [S2], ... with the citation instructions).
+      2. the Analyzer's structure summary of the attached code.
+    With neither, the messages are exactly what /api/chat sends.
+    """
+    messages = build_messages(request, settings)
+    notes: list[str] = []
+    if retrieved_context.strip():
+        notes.append(retrieved_context.strip())
+    if analysis is not None and not analysis.is_empty:
+        notes.append(
+            load_prompt("explainer_analysis.md")
+            .replace(_ANALYSIS_PLACEHOLDER, render_analysis(analysis))
+            .strip()
+        )
+    if not notes:
+        return messages  # nothing to add: behave exactly like /api/chat
+
     # The request schema guarantees the last message is the user's question.
-    # We put the note in that turn (rather than adding a second system message)
+    # We put the notes in that turn (rather than adding a second system message)
     # because chat templates differ in how they handle several system messages.
     last = messages[-1]
-    messages[-1] = {"role": last["role"], "content": f"{note.strip()}\n\n{last['content']}"}
+    messages[-1] = {"role": last["role"], "content": "\n\n".join([*notes, last["content"]])}
     return messages
 
 
@@ -59,7 +76,9 @@ async def explain(
     analysis: CodeAnalysis | None,
     settings: Settings,
     llm: LLMClient,
+    retrieved_context: str = "",
 ) -> AsyncIterator[str]:
     """Stream the explanation, token by token, through the shared LLM client."""
-    async for text in llm.stream_chat(build_explainer_messages(request, analysis, settings)):
+    messages = build_explainer_messages(request, analysis, settings, retrieved_context)
+    async for text in llm.stream_chat(messages):
         yield text

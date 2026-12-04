@@ -22,7 +22,7 @@ Rules (from `docs/requirements.md` C-2 and `AGENTS.md`):
 | Kind | `cobol` (COBOL source code, chunked by division/section/paragraph) or `prose` (documentation, chunked by heading). |
 | Dialect | COBOL dialect the source describes, e.g. `ibm-enterprise`. Tagged on every chunk (FR-10). |
 | Path | File or folder under this `knowledge-base/` folder. |
-| URL | Public link to the original, used in citations. |
+| URL | Public link to the original, used in citations. For a folder that mirrors the original site's layout, put `{path}` where the file's path goes (e.g. `https://github.com/org/repo/blob/<commit>/{path}`): every citation then links to its own file and section (headings) or lines (COBOL). Pin a commit so the links match the copied text. |
 | License / permission | The license (e.g. `Apache-2.0`) or the written permission that allows our use. |
 | Approved by | Who approved adding it, and when (e.g. `advisor, 2026-11-20`). |
 
@@ -32,13 +32,14 @@ Rules (from `docs/requirements.md` C-2 and `AGENTS.md`):
 
 | ID | Title | Kind | Dialect | Path | URL | License / permission | Approved by |
 |---|---|---|---|---|---|---|---|
+| omp-cobol-course | Open Mainframe Project COBOL Programming Course | prose | ibm-enterprise | omp-cobol-course/ | https://github.com/openmainframeproject/cobol-programming-course/blob/780b1c9624e066b9d784a738896e493282c5fbf4/{path} | CC-BY-4.0 (see omp-cobol-course/NOTICE) | Quinn, 2026-12-04 (needs advisor sign-off) |
+| omp-cobol-labs | Open Mainframe Project COBOL course lab programs | cobol | ibm-enterprise | omp-cobol-labs/ | https://github.com/openmainframeproject/cobol-programming-course/blob/780b1c9624e066b9d784a738896e493282c5fbf4/{path} | CC-BY-4.0 (see omp-cobol-labs/NOTICE) | Quinn, 2026-12-04 (needs advisor sign-off) |
 
 ## Candidates (not approved, not ingested)
 
 Named in the project docs; each needs its license checked and approval
 recorded before it moves to the table above.
 
-- Open Mainframe Project COBOL Programming Course
 - IBM Enterprise COBOL documentation (which documents are allowed is an open
   question for the advisor; see `docs/requirements.md`)
 - Public COBOL sample programs

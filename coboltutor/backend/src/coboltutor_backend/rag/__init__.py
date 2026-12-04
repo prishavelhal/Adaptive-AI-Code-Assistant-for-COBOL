@@ -1,8 +1,9 @@
 """RAG (retrieval-augmented generation) for CobolTutor.
 
-STATUS: skeleton. The types, interfaces, and module layout are in place; most
-function bodies raise NotImplementedError. Nothing outside this package calls
-it yet, and ``Settings.rag_enabled`` is False by default.
+STATUS: implemented. /api/agent-chat runs a `retrieve` stage when
+``Settings.rag_enabled`` is true (docker-compose.yml turns it on; the code
+default is off so the backend and tests run without a database). Build the
+index with ``docker compose exec backend coboltutor-ingest``.
 
 What RAG does here
 ------------------
@@ -50,6 +51,10 @@ Design notes
 - Plain psycopg + pgvector + the openai client, no LangChain: this matches
   the rest of the backend. If the team adopts LangGraph later, VectorStore is
   easy to wrap as a LangChain retriever.
-- Not yet wired in: /api/chat, the `sources` SSE event, the extension UI, and
-  a `retrieve` stage in the agent orchestrator (on the agent branches).
+- Wired into the agent pipeline (agents/orchestrator.py): a `retrieve` stage
+  and a `sources` SSE event sent before any tokens. Not yet wired in: the
+  plain /api/chat endpoint, and showing the sources in the extension UI (the
+  event type is in extension/shared/protocol.ts; the UI ignores it for now).
+- Retrieval is best-effort: if the database or embedding server is down, the
+  tutor answers without passages instead of failing.
 """

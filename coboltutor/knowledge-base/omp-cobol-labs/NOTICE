@@ -1,0 +1,15 @@
+Lab and challenge programs from the COBOL Programming Course, by the Open
+Mainframe Project
+https://github.com/openmainframeproject/cobol-programming-course
+Copied from commit 780b1c9624e066b9d784a738896e493282c5fbf4 on 2026-12-04, from:
+  COBOL Programming Course #2 - Learning COBOL/Labs/cbl/
+  COBOL Programming Course #3 - Advanced Topics/Labs/cbl/
+  COBOL Programming Course #3 - Advanced Topics/Challenges/Debugging/cbl/
+
+Licensed under the Creative Commons Attribution 4.0 International License
+(CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+Changes: none to the programs. They keep the original repository's folder
+layout, so citations can link to the matching file and lines on GitHub.
+
+This file has no extension on purpose, so coboltutor-ingest does not index it.

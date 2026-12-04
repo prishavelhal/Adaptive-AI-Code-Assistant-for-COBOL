@@ -79,8 +79,11 @@ class Settings(BaseSettings):
     # grounded in real documentation and can cite their sources (FR-3).
     # See coboltutor_backend/rag/__init__.py for how the pieces fit together.
     #
-    # Off by default: the RAG package is a skeleton and nothing calls it yet.
-    # Turning this on before retrieval is implemented will not change behaviour.
+    # Off by default, so the backend runs without a database (tests, a bare
+    # `uv run coboltutor-backend`). docker-compose.yml turns it on. When on,
+    # /api/agent-chat adds a `retrieve` stage; if the database or embedding
+    # server is unreachable, or nothing was ingested yet, the answer is still
+    # given, just without passages (see agents/orchestrator.py).
     rag_enabled: bool = False
 
     # Connection string for PostgreSQL with the pgvector extension, e.g.
@@ -126,6 +129,11 @@ class Settings(BaseSettings):
 
     # How many passages to retrieve per question.
     rag_top_k: int = 5
+    # Passages less similar to the question than this (cosine similarity,
+    # 0 = unrelated, 1 = identical meaning) are dropped, so an off-topic
+    # question doesn't get irrelevant "sources" attached. The right value
+    # depends on the embedding model; tune it with the evaluation set (FR-11).
+    rag_min_score: float = 0.5
     # Max characters of retrieved passages added to one prompt (~2k tokens).
     # Retrieved text shares the context window with the user's code, the chat
     # history, and the answer (see "Prompt size limits" above), so it gets its

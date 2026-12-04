@@ -43,6 +43,13 @@ function handleHostMessage(msg: HostToWebview): void {
       if (last && last.role === "assistant") last.stage = msg.name;
       break;
     }
+    case "sources": {
+      // RAG: the passages the answer being generated is based on. They arrive
+      // before the first token, so citations are links from the start.
+      const last = messages.value[messages.value.length - 1];
+      if (last && last.role === "assistant") last.sources = msg.sources;
+      break;
+    }
     case "activeContext":
       activeLabel.value = msg.label;
       includeActive.value = msg.include;

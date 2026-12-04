@@ -104,6 +104,34 @@ describe("streamChat with the agent endpoint", () => {
     expect(verification).toEqual(VERIFICATION);
   });
 
+  it("reports the RAG sources event", async () => {
+    const SOURCES = [
+      { label: "S1", source_id: "c", title: "Course", url: "https://e.org#pic", location: "PIC", score: 0.8 },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        sseResponse([
+          'event: stage\ndata: {"name":"retrieve"}\n\n',
+          `event: sources\ndata: ${JSON.stringify({ sources: SOURCES })}\n\n`,
+          'event: token\ndata: {"text":"Hi [S1]"}\n\n',
+          "event: done\ndata: {}\n\n",
+        ]),
+      ),
+    );
+    let sources: unknown;
+    const tokens: string[] = [];
+    await streamChat(
+      "http://x",
+      REQUEST,
+      new AbortController().signal,
+      { onToken: (t) => tokens.push(t), onSources: (s) => (sources = s) },
+      AGENT_CHAT_PATH,
+    );
+    expect(sources).toEqual(SOURCES);
+    expect(tokens).toEqual(["Hi [S1]"]);
+  });
+
   it("still works for callers that only handle tokens (the existing /api/chat usage)", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sseResponse(AGENT_STREAM)));
     const tokens: string[] = [];

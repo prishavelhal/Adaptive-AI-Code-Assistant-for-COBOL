@@ -48,10 +48,27 @@ export type BackendEvent =
   | { event: "error"; data: { message: string } }
   // The two events below are sent only by /api/agent-chat (the agent pipeline,
   // backend/src/coboltutor_backend/agents/). /api/chat never sends them.
-  /** The pipeline started a step: "analyze", "explain", or "verify". */
+  /** The pipeline started a step: "analyze", "retrieve", "explain", or "verify". */
   | { event: "stage"; data: { name: string } }
+  /** Documentation passages given to the model (RAG). Sent before any tokens, only if some were found. */
+  | { event: "sources"; data: { sources: SourceCitation[] } }
   /** The Critic's findings about the finished answer. Always arrives before `done`. */
   | { event: "verification"; data: Verification };
+
+/**
+ * One knowledge-base passage the answer may cite (backend rag/context.py).
+ * The model writes the label in square brackets, e.g. "[S1]".
+ */
+export interface SourceCitation {
+  label: string;
+  source_id: string;
+  title: string;
+  url: string;
+  /** Where in the source, e.g. "PROCEDURE DIVISION > CALC-PAY" or a heading path. May be "". */
+  location: string;
+  /** Cosine similarity to the question, 0-1. */
+  score: number;
+}
 
 /** One possible problem the Critic found in an answer. */
 export interface VerificationIssue {
@@ -93,6 +110,12 @@ export interface UiMessage {
   stage?: string;
   /** Agent mode only: the Critic's findings, shown under the answer. */
   verification?: Verification;
+  /**
+   * Agent mode with RAG only: the knowledge-base passages the answer was based
+   * on. Citations like "[S1]" in `content` become links to these, and they're
+   * listed under the answer.
+   */
+  sources?: SourceCitation[];
 }
 
 /** Messages the extension host sends to the webview. */
@@ -108,6 +131,8 @@ export type HostToWebview =
   | { type: "token"; text: string }
   /** Agent mode only: the last (assistant) message's pipeline step changed. */
   | { type: "stage"; name: string }
+  /** Agent mode with RAG: the sources of the last (assistant) message, sent before its tokens. */
+  | { type: "sources"; sources: SourceCitation[] }
   /** What will be attached if the user sends a question now (null = no usable editor). */
   | { type: "activeContext"; label: string | null; include: boolean };
 
@@ -122,4 +147,9 @@ export type WebviewToHost =
   /** The user clicked "New chat". */
   | { type: "newChat" }
   /** The user toggled "attach active file". */
-  | { type: "setIncludeActiveFile"; include: boolean };
+  | { type: "setIncludeActiveFile"; include: boolean }
+  /**
+   * The user clicked a link (a citation, a source, or a link in an answer).
+   * The webview can't open pages itself; the host opens it in the browser.
+   */
+  | { type: "openLink"; url: string };

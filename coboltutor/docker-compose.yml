@@ -8,9 +8,13 @@
 # Services:
 #   ollama       - runs the Granite model and serves an OpenAI-compatible API
 #   ollama-pull  - one-time job that downloads the model(s) into Ollama, then exits
+#   db           - PostgreSQL + pgvector: the RAG knowledge-base index
 #   backend      - our FastAPI service that the VSCode extension talks to
 #
-# Later milestones will add PostgreSQL (RAG) and a GnuCOBOL sandbox here.
+# Build the knowledge-base index (after adding sources to knowledge-base/SOURCES.md):
+#   docker compose exec backend coboltutor-ingest
+#
+# A later milestone will add a GnuCOBOL sandbox here.
 # =============================================================================
 
 name: coboltutor
@@ -62,8 +66,8 @@ services:
     environment:
       OLLAMA_HOST: http://ollama:11434
     entrypoint: ["/bin/sh", "-c"]
-    # granite-embedding:278m isn't used yet. It's pulled now for the RAG
-    # milestone so that milestone doesn't need a second long download.
+    # granite-embedding:278m is the RAG embedding model (see the backend's
+    # COBOLTUTOR_EMBEDDING_* settings below).
     command:
       - "ollama pull granite4.2:8b && ollama pull granite-embedding:278m"
     depends_on:
@@ -71,12 +75,57 @@ services:
         condition: service_healthy
     restart: "no"
 
+  db:
+    # PostgreSQL 17 with the pgvector extension preinstalled. It stores every
+    # knowledge-base chunk with its embedding (schema: backend rag/schema.sql,
+    # created by the ingestion command, not here).
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      POSTGRES_USER: coboltutor
+      POSTGRES_DB: coboltutor
+      # No password, on purpose: AGENTS.md forbids credentials in code, and
+      # this database is reachable only by containers in this stack (there is
+      # no `ports:` entry, so nothing on your machine or network can connect).
+      # It holds only public documentation. If the database is ever exposed or
+      # shared, switch to POSTGRES_PASSWORD read from .env and put the password
+      # in COBOLTUTOR_DATABASE_URL the same way.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      # The index survives `docker compose down`; delete the volume
+      # (`docker volume rm coboltutor-kb-index`) to start over.
+      - kb-index:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "coboltutor", "-d", "coboltutor"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
   backend:
     build: ./backend
     environment:
       # "ollama" resolves to the ollama container on Compose's private network.
       COBOLTUTOR_LLM_BASE_URL: http://ollama:11434/v1
       COBOLTUTOR_LLM_MODEL: granite4.2:8b
+      # --- RAG (see backend config.py for what each setting means) ---------
+      COBOLTUTOR_RAG_ENABLED: "true"
+      # "db" is the service above. No password: see the db service's comment.
+      COBOLTUTOR_DATABASE_URL: postgresql://coboltutor@db:5432/coboltutor
+      COBOLTUTOR_EMBEDDING_BASE_URL: http://ollama:11434/v1
+      # granite-embedding:278m: what Ollama's library offers today. 768-number
+      # vectors, but it reads only 512 tokens, so chunks are kept small. The
+      # index records this name; changing it means re-running ingestion.
+      COBOLTUTOR_EMBEDDING_MODEL: granite-embedding:278m
+      COBOLTUTOR_EMBEDDING_DIMENSIONS: "768"
+      COBOLTUTOR_EMBEDDING_MAX_INPUT_TOKENS: "512"
+      # Minimum similarity for a passage to be used. Measured with this model
+      # on the OMP course: COBOL questions match at ~0.70-0.89, off-topic ones
+      # ("hi", "capital of France?") at ~0.55-0.63. Re-measure if the model changes.
+      COBOLTUTOR_RAG_MIN_SCORE: "0.68"
+    volumes:
+      # The knowledge base, read-only. The container's working directory is
+      # /app, so coboltutor-ingest's default "../knowledge-base" finds it here.
+      - ./knowledge-base:/knowledge-base:ro
     ports:
       # Bind only to 127.0.0.1 so the backend is reachable from this machine
       # (where VSCode runs) but not from the rest of the network.
@@ -86,9 +135,14 @@ services:
       # doesn't fail with "model not found".
       ollama-pull:
         condition: service_completed_successfully
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
+  kb-index:
+    # A fixed name, for the same reason as ollama-models below.
+    name: coboltutor-kb-index
   ollama-data:
     # A fixed name, so the volume doesn't depend on the project name above.
     # Without it Docker would call it "<project>_ollama-data", and renaming

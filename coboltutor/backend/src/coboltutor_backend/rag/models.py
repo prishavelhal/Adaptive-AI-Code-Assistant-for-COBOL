@@ -5,6 +5,7 @@ they never cross the HTTP boundary directly, so they need no validation, and
 immutability means a chunk can't be changed by accident after it is embedded.
 """
 
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -65,9 +66,36 @@ class Chunk:
         Lets re-ingestion recognise chunks that haven't changed (the database
         has a UNIQUE constraint on source_id + content_hash).
 
-        TODO: sha256 of source_id and text, as a hex string.
+        sha256 over the source ID and the text, joined by a NUL byte. The
+        separator matters: without it, ("ab", "c") and ("a", "bc") would hash
+        the same. NUL can't appear in a source ID or in text we ingest.
         """
-        raise NotImplementedError
+        digest = hashlib.sha256()
+        digest.update(self.source_id.encode("utf-8"))
+        digest.update(b"\x00")
+        digest.update(self.text.encode("utf-8"))
+        return digest.hexdigest()
+
+    @property
+    def location(self) -> str:
+        """Where the chunk sits in its source, as a short human-readable path.
+
+        Used in the prompt (so the model knows what a passage is about) and in
+        the `sources` event (so the learner can find it). Examples:
+            "PROCEDURE DIVISION > MAIN-LOGIC SECTION > CALCULATE-PAY"
+            "Data division > PICTURE clause"
+        Empty when nothing structural is known.
+        """
+        if self.kind == "cobol":
+            parts: list[str] = []
+            if self.division:
+                parts.append(f"{self.division} DIVISION")
+            if self.section:
+                parts.append(f"{self.section} SECTION")
+            if self.paragraph:
+                parts.append(self.paragraph)
+            return " > ".join(parts)
+        return self.heading or ""
 
 
 @dataclass(frozen=True)

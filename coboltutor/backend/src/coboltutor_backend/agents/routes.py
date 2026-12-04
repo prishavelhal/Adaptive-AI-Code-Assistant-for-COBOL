@@ -12,6 +12,7 @@ so tests swap in a fake model for both endpoints the same way.
 """
 
 from collections.abc import Callable
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -19,9 +20,28 @@ from fastapi.responses import StreamingResponse
 
 from ..config import Settings, get_settings
 from ..llm import LLMClient
+from ..rag.embedder import OpenAICompatibleEmbedder
+from ..rag.retriever import Retriever
+from ..rag.store import PgVectorStore
 from ..schemas import ChatRequest
 from .orchestrator import ErrorDescriber, run_pipeline
 from .settings import AgentSettings, get_agent_settings
+
+
+@lru_cache
+def get_retriever() -> Retriever | None:
+    """The RAG retriever, or None when RAG is disabled (COBOLTUTOR_RAG_ENABLED).
+
+    Created once and reused, so the database connection and the embedding
+    server's HTTP connections are shared by every request. Nothing connects
+    here: the store opens its connection on first use, so the backend starts
+    fine even while Postgres is still starting. Tests replace this with
+    ``app.dependency_overrides[get_retriever]``.
+    """
+    settings = get_settings()
+    if not settings.rag_enabled:
+        return None
+    return Retriever(OpenAICompatibleEmbedder(settings), PgVectorStore(settings), settings)
 
 
 def create_agent_router(
@@ -36,10 +56,11 @@ def create_agent_router(
         settings: Annotated[Settings, Depends(get_settings)],
         llm: Annotated[LLMClient, Depends(get_llm)],
         agent_settings: Annotated[AgentSettings, Depends(get_agent_settings)],
+        retriever: Annotated[Retriever | None, Depends(get_retriever)],
     ) -> StreamingResponse:
         """Stream the answer from the multi-agent pipeline as Server-Sent Events."""
         return StreamingResponse(
-            run_pipeline(request, settings, llm, describe_error, agent_settings),
+            run_pipeline(request, settings, llm, describe_error, agent_settings, retriever),
             media_type="text/event-stream",
             # Same anti-buffering headers as /api/chat.
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},

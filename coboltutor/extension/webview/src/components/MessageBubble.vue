@@ -5,11 +5,19 @@
   In agent mode (setting `coboltutor.useAgents`) an assistant message can also
   carry the pipeline step that's running (`stage`) and, once the answer is
   finished, the Critic's findings (`verification`), shown under the answer.
+
+  With RAG, an assistant message also carries `sources`: the knowledge-base
+  passages the answer was based on. Citations like [S1] in the answer become
+  links, and the sources are listed under the answer. Clicking any link asks
+  the extension host to open it in the browser (the webview can't navigate).
 -->
 <script setup lang="ts">
 import { computed } from "vue";
 import type { UiMessage } from "../../../shared/protocol";
+import { isOpenableUrl } from "../../../shared/links";
+import { citedLabels } from "../citations";
 import { renderMarkdown } from "../markdown";
+import { postToHost } from "../vscode";
 
 const props = defineProps<{
   message: UiMessage;
@@ -20,11 +28,38 @@ const props = defineProps<{
 // Re-renders whenever `content` changes, i.e. on every streamed token. That's
 // cheap at chat-answer sizes, and the answer always shows correctly formatted
 // Markdown, even partway through.
-const html = computed(() => renderMarkdown(props.message.content));
+// The sources are passed in so [S1]-style citations render as links.
+const html = computed(() => renderMarkdown(props.message.content, props.message.sources));
+
+/**
+ * Sources to list under the answer: only safe web links, with a flag for
+ * whether the answer actually cited each one. Uncited ones are still shown
+ * (dimmed), since the model was given them, but don't claim to support it.
+ */
+const sources = computed(() => {
+  const cited = citedLabels(props.message.content);
+  return (props.message.sources ?? [])
+    .filter((s) => isOpenableUrl(s.url))
+    .map((s) => ({ ...s, cited: cited.has(s.label) }));
+});
+
+/**
+ * One click handler for every link in the message (citations, the sources
+ * list, and ordinary links in the answer). The webview can't open pages
+ * itself, so the extension host opens them; it re-checks the URL first.
+ */
+function onClick(event: MouseEvent): void {
+  const link = (event.target as HTMLElement | null)?.closest("a");
+  const href = link?.getAttribute("href");
+  if (!href) return;
+  event.preventDefault();
+  if (isOpenableUrl(href)) postToHost({ type: "openLink", url: href });
+}
 
 /** Friendly text for each pipeline step (names come from the backend orchestrator). */
 const STAGE_LABELS: Record<string, string> = {
   analyze: "Analyzing the code…",
+  retrieve: "Looking up the COBOL reference material…",
   explain: "Writing the explanation…",
   verify: "Checking the answer…",
 };
@@ -48,7 +83,7 @@ function splitCode(text: string): { text: string; code: boolean }[] {
 </script>
 
 <template>
-  <div class="message" :class="message.role">
+  <div class="message" :class="message.role" @click="onClick">
     <div class="role">{{ message.role === "user" ? "You" : "CobolTutor" }}</div>
 
     <div v-if="message.contextLabel" class="context-chip" title="Code attached to this message">
@@ -66,6 +101,19 @@ function splitCode(text: string): { text: string; code: boolean }[] {
         {{ stageLabel }}
       </div>
     </template>
+
+    <!-- Knowledge-base sources. Plain interpolation ({{ }}) for the text; the
+         URLs were checked by isOpenableUrl above. -->
+    <div v-if="sources.length && message.content" class="sources">
+      <div class="sources-title">Sources</div>
+      <ul>
+        <li v-for="s in sources" :key="s.label" :class="{ uncited: !s.cited }">
+          <a :href="s.url" :title="s.url">[{{ s.label }}] {{ s.title }}</a>
+          <span v-if="s.location" class="source-location">{{ " – " + s.location }}</span>
+          <span v-if="!s.cited" class="source-location">{{ " (not cited)" }}</span>
+        </li>
+      </ul>
+    </div>
 
     <!-- The Critic's findings. Plain text interpolation ({{ }}), never v-html,
          because the messages can quote text from the model's answer. -->

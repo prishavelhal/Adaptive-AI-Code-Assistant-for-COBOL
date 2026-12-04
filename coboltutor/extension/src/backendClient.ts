@@ -8,7 +8,13 @@
 // Tokens are handed to the caller through a callback; chatViewProvider.ts then
 // forwards them to the webview.
 // -----------------------------------------------------------------------------
-import type { BackendEvent, ChatRequest, HealthResponse, Verification } from "../shared/protocol";
+import type {
+  BackendEvent,
+  ChatRequest,
+  HealthResponse,
+  SourceCitation,
+  Verification,
+} from "../shared/protocol";
 import { SseParser } from "./sse";
 
 /** An error whose message is safe and useful to show to the user as-is. */
@@ -25,6 +31,8 @@ export interface StreamHandlers {
   onStage?: (name: string) => void;
   /** Agent endpoint only: the Critic's findings. Optional; ignored if absent. */
   onVerification?: (verification: Verification) => void;
+  /** Agent endpoint with RAG only: the passages the answer may cite. Optional. */
+  onSources?: (sources: SourceCitation[]) => void;
 }
 
 /** Remove trailing slashes so `${base}/api/chat` never contains "//". */
@@ -108,6 +116,9 @@ export async function streamChat(
         return false;
       case "verification":
         handlers.onVerification?.(evt.data);
+        return false;
+      case "sources":
+        handlers.onSources?.(evt.data.sources);
         return false;
       default:
         return false; // ignore unknown events, for forward compatibility

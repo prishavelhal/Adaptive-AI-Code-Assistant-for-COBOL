@@ -127,6 +127,40 @@ kbd {
 .markdown a {
   color: var(--vscode-textLink-foreground);
 }
+/* A citation such as [S1]: a link, but quieter than ordinary links. */
+.markdown a.cite {
+  text-decoration: none;
+  font-size: 0.9em;
+}
+.markdown a.cite:hover {
+  text-decoration: underline;
+}
+
+/* --- Knowledge-base sources under an answer ------------------------------------ */
+.sources {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--vscode-textLink-foreground);
+  background: var(--vscode-textBlockQuote-background);
+  font-size: 0.9em;
+}
+.sources-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.sources ul {
+  margin: 0;
+  padding-left: 16px;
+}
+.sources a {
+  color: var(--vscode-textLink-foreground);
+}
+.sources .uncited {
+  opacity: 0.7;
+}
+.source-location {
+  color: var(--vscode-descriptionForeground);
+}
 .markdown table {
   border-collapse: collapse;
 }

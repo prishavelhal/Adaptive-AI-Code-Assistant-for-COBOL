@@ -29,9 +29,14 @@ services:
     environment:
       COBOLTUTOR_LLM_BASE_URL: http://host.docker.internal:11434/v1
       COBOLTUTOR_LLM_MODEL: coboltutor-granite4.2:8b
+      # The RAG embedding model is served by the same native Ollama.
+      COBOLTUTOR_EMBEDDING_BASE_URL: http://host.docker.internal:11434/v1
     extra_hosts:
       # Docker Desktop defines host.docker.internal already; this also makes it
       # work on other engines (Colima, plain Docker Engine).
       - "host.docker.internal:host-gateway"
-    # Drop the wait for ollama-pull: it doesn't run in this mode.
-    depends_on: !reset {}
+    # Drop the wait for ollama-pull (it doesn't run in this mode), but keep
+    # waiting for the knowledge-base database.
+    depends_on: !override
+      db:
+        condition: service_healthy

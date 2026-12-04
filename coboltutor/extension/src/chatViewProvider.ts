@@ -20,12 +20,14 @@ import type {
   ChatMessage,
   CodeContext,
   HostToWebview,
+  SourceCitation,
   UiMessage,
   Verification,
   WebviewToHost,
 } from "../shared/protocol";
 import { AGENT_CHAT_PATH, BackendError, CHAT_PATH, streamChat } from "./backendClient";
 import { baseName, buildCodeContext, describeContext, type EditorSnapshot } from "./codeContext";
+import { isOpenableUrl } from "../shared/links";
 import { getWebviewHtml } from "./webviewHtml";
 
 /** One conversation turn: the data sent to the backend plus display-only extras. */
@@ -39,6 +41,8 @@ interface Turn {
   stage?: string;
   /** Agent mode: the Critic's findings. Display-only, never sent to the backend. */
   verification?: Verification;
+  /** Agent mode with RAG: the passages the answer cites. Display-only. */
+  sources?: SourceCitation[];
 }
 
 /** URI schemes of real documents. Others (e.g. "output" for the Output panel) are skipped. */
@@ -117,6 +121,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         break;
       case "newChat":
         this.newChat();
+        break;
+      case "openLink":
+        // Opens in the user's browser. VS Code itself asks for confirmation
+        // before opening a domain the user hasn't trusted yet.
+        if (isOpenableUrl(msg.url)) void vscode.env.openExternal(vscode.Uri.parse(msg.url, true));
         break;
       case "setIncludeActiveFile":
         this.includeActiveFile = msg.include;
@@ -203,6 +212,12 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
             // Stored on the turn and shown by the final postState() below.
             answer.verification = v;
           },
+          onSources: (sources) => {
+            // Sent right away (they arrive before the first token), so the
+            // [S1] citations are clickable while the answer is still streaming.
+            answer.sources = sources;
+            if (isCurrent()) this.post({ type: "sources", sources });
+          },
         },
         path,
       );
@@ -275,6 +290,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       stopped: t.stopped,
       stage: t.stage,
       verification: t.verification,
+      sources: t.sources,
     }));
     this.post({ type: "state", messages, streaming: this.abortController !== undefined });
   }
