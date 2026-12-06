@@ -1,7 +1,7 @@
 # System Design: Adaptive AI Code Assistant for COBOL
 
-**Status:** Draft for Repo Checkpoint 1  
-**Updated:** 2026-10-30
+**Status:** Draft for Repo Checkpoint 2  
+**Updated:** 2026-12-06
 
 ## Purpose and current state
 
