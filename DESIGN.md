@@ -1,7 +1,7 @@
 # System Design: Adaptive AI Code Assistant for COBOL
 
-**Status:** Draft for Repo Checkpoint 1  
-**Updated:** 2026-10-30
+**Status:** Draft for Repo Checkpoint 2  
+**Updated:** 2026-12-06
 
 ## Purpose and current state
 
@@ -43,3 +43,14 @@ The extension is intended to run in VS Code, with a separate backend for retriev
 https://www.figma.com/design/OznfpeNIOKC6WR8yrVS21j/Untitled?node-id=0-1&p=f&t=W9HYgrP3jXBCDacu-0
 
 Before implementation, the team needs to decide where the skeleton will run, which public sources it will cite, how profile values affect explanations, how user code is handled, and what tests demonstrate correct retrieval and request/stream behavior. Record hard-to-reverse decisions in the project’s RFC/ADR location and update this document to match the implementation.
+
+## User Interaction Design
+
+An interactive UI mockup was developed to demonstrate the intended end-to-end user experience before completing the frontend implementation. The mockup illustrates how developers interact with the assistant, configure their cognitive profiles, request COBOL explanations, and receive personalized responses within VS Code.
+The mockup was presented to the project partner for feedback and serves as a design reference for frontend implementation.
+The purpose of this prototype is to validate the interaction flow, identify usability concerns early, and establish a shared understanding of the expected product behavior across the frontend, backend, and AI components.
+
+Design artifact: https://www.figma.com/design/OznfpeNIOKC6WR8yrVS21j/Adaptive-AI-VS-Code-Extension?node-id=0-1&t=eBU014SsdYPndBRW-0 
+
+Implementation status: The mockup represents the intended user experience through a clickable interactive frontend UI model. Now that we have had several feedback sessions with our advisor to solidify our frontend workflow we can now start development of the actual frontend.
+

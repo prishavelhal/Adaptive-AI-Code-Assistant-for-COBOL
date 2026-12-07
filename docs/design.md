@@ -59,8 +59,6 @@ The JSON contract is defined twice and must change together: `backend/.../schema
 | Model | Granite 4.2 8B (`granite4.2:8b`) | Granite 4.2 30B |
 | Extension | Run from source (F5 in VS Code); no packaged release yet | Same extension, `coboltutor.backendUrl` pointed at the tunnel |
 | Network exposure | Backend published on `127.0.0.1:8000` only; Ollama has no published port | University network and VPN only |
-| Account or infrastructure owner | Each developer (local) | [Name: HPC account and Slurm scripts owner] |
-| Agreed by | [IBM advisor name, date] | Team decision 2026-11-20 (Taylor, Jack, Aditi, Michael, Quinn); [advisor confirmation] |
 
 ## Verification and safeguards
 
