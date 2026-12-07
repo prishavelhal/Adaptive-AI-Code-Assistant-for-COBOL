@@ -1,47 +1,107 @@
 
 # System Design: Adaptive AI Code Assistant for COBOL
 
-**Status:** Draft for Repo Checkpoint 1  
-**Updated:** 2026-10-30
+**Status:** Finished Draft for Repo Checkpoint 2  
+**Updated:** 2026-12-06
 
 ## Purpose and current state
 
-This proof of concept helps developers understand COBOL through explanations adapted to a five-slider profile informed by GenderMag research. It is being developed with IBM Software and IBM Research advisors. The project uses public COBOL material only; IBM proprietary code, documentation, and data are out of scope.
+CobolTutor is a proof-of-concept VS Code extension that explains IBM Enterprise COBOL to learners. Explanations will adapt to a five-slider problem-solving profile informed by GenderMag research. The project is advised by IBM Software and IBM Research. It uses public COBOL material only; IBM proprietary code, documentation, and data are out of scope.
+ 
+On `main` today, the walking skeleton works end to end. A developer selects COBOL in VS Code (or asks about the whole file), and the extension streams an answer from IBM Granite 4.2 8B, which runs locally through Ollama. An opt-in agent pipeline adds a structural analysis of the code before the answer and a check of the answer afterward. Profile-based adaptation and retrieval from a knowledge base are built on branches but not fully merged and functional.
 
-The team has selected a VS Code extension and this frontend stack: VS Code Extension API, TypeScript, esbuild, Vue.js, and an SSE client for streamed responses. A Node-based GitHub Actions workflow is in place. As of this draft, the project does not yet have a working end-to-end product; confirm the status at the commit submitted for review.
-
-## Planned architecture
-
-The walking skeleton will let a developer submit a COBOL example with a profile, then view a streamed explanation in VS Code. The backend will retrieve relevant public material and generate an explanation. Backend framework, model, retrieval implementation, and hosting are undecided.
+## Architecture
 
 ```mermaid
 flowchart LR
-    User["Developer"] --> UI["VS Code UI\nVue webview"]
-    UI --> Ext["Extension host\nTypeScript"]
-    Ext --> API["Backend API"]
-    API --> KB["Public COBOL\nknowledge base"]
-    API --> LLM["Language model\nselection deferred"]
-    API -->|"SSE stream"| Ext
+    Dev["Developer"] --> WV["Chat webview<br/>Vue 3"]
+    WV <-->|"postMessage"| Host["Extension host<br/>TypeScript"]
+    Host -->|"POST /api/chat or<br/>/api/agent-chat (JSON)"| API["Backend<br/>FastAPI, Python 3.12"]
+    API -->|"SSE stream"| Host
+    API -->|"OpenAI-compatible API"| LLM["Ollama<br/>Granite 4.2 8B"]
+    subgraph Docker Compose on the developer's machine
+        API
+        LLM
+    end
 ```
+
+| Component | Location | Responsibility |
+| --- | --- | --- |
+| Chat webview | `coboltutor/extension/webview/` | Chat UI, Markdown rendering, Stop and New Chat. Built with Vite. |
+| Extension host | `coboltutor/extension/src/` | Commands (Explain Selected Code, Explain This File, New Chat, Check Backend Connection), collects code context, calls the backend, parses SSE (`sse.ts`). Bundled with esbuild. |
+| Backend API | `coboltutor/backend/src/coboltutor_backend/` | Validates requests, builds prompts (`prompts.py`), streams model output as SSE, maps failures to user-facing messages. |
+| Agent pipeline | `backend/.../agents/` | Analyzer (pattern-based COBOL scanner, no model call), Explainer (streams the answer using the analysis), Critic (checks line numbers and names in the answer; optional model review). |
+| LLM client | `backend/.../llm.py` | Small `LLMClient` protocol over the OpenAI SDK. Moving from Ollama to vLLM is a configuration change. Tests swap in a fake client. |
+| Model server | `coboltutor/docker-compose.yml` | Ollama 0.40.11 serving `granite4.2:8b` with a 16,384-token context window. |
+
 
 ### Interfaces and data
 
-The proposed extension request contains the user-submitted COBOL code, five profile values, and a request ID. The backend validates the request, retrieves relevant passages, and streams explanation content, source references, completion, or an error. Endpoint names, event schema, limits, and error codes are still to be defined.
+The JSON contract is defined twice and must change together: `backend/.../schemas.py` (Pydantic) and `extension/shared/protocol.ts` (TypeScript).
+ 
+| Endpoint | Request | Response |
+| --- | --- | --- |
+| `GET /health` | none | `{status, model, model_ready}`. Always 200 while the backend runs; `model_ready` is false until the model is downloaded. |
+| `POST /api/chat` | `ChatRequest` | `text/event-stream` with `token`, `done`, `error` events |
+| `POST /api/agent-chat` | `ChatRequest` | The same events, plus `stage` and `verification` |
+ 
+**`ChatRequest`:** `messages` (1 to 200), oldest first. Each message has `role` (`user` or `assistant` only, so a client cannot replace the system prompt), `content` (up to 20,000 characters), and an optional `code_context`. The last message must come from the user. `code_context` holds `file_name` (base name only, so local paths never leave the machine), `language_id`, `code` (up to 200,000 characters), `start_line`, `end_line`, and `is_selection`.
 
-Core data includes the request and profile, indexed public source passages, generated explanation and references, and evaluation cases/results. No retention or logging policy is recorded yet. Until one is agreed, use public sample code and avoid retaining submitted code or outputs.
+**Errors:** an invalid body gets HTTP 422 before streaming starts. Once streaming starts the status is already 200, so failures arrive as an `error` event. Truncation at the token limit, an empty answer, an unreachable model server, a missing model, and timeouts each have their own message (`main.py`, `_friendly_error`).
+ 
+**Limits** (`config.py`, overridable with `COBOLTUTOR_*` environment variables): up to 24,000 characters of code and 20 history messages reach the prompt; answers are capped at 6,144 tokens, including Granite's hidden reasoning; reasoning effort defaults to `low`; model timeout is 300 seconds. The prompt plus the answer budget must fit Ollama's 16,384-token context, or Ollama silently drops context.
 
-## Deployment target
+## Deployment
 
-The extension is intended to run in VS Code, with a separate backend for retrieval and generation. The week-10 walking skeleton’s host and extension test/distribution channel are **TBD**. The account or infrastructure owner and the partner or mentor who agreed to the target are also **TBD**. Fill these in before checkpoint submission; record any required approval in `docs/risks.md`. If the team will not deploy, document the reason and the equivalent milestone agreed with the instruction team.
-
-## Decisions and open questions
-
-**Decided:** VS Code extension UI; TypeScript, esbuild, Vue.js, and SSE frontend direction; five-slider adaptive profile; public COBOL sources only.
-
-**Deferred:** model/provider, backend framework and hosting, knowledge-base corpus and retrieval technology, exact slider meanings and ranges, authentication, code retention/logging, extension release channel, and evaluation measures.
-
-Before implementation, the team needs to decide where the skeleton will run, which public sources it will cite, how profile values affect explanations, how user code is handled, and what tests demonstrate correct retrieval and request/stream behavior. Record hard-to-reverse decisions in the project’s RFC/ADR location and update this document to match the implementation.
+| | Walking skeleton (now) | Shared evaluation (accepted RFC, in progress) |
+| --- | --- | --- |
+| Runs on | Each developer's machine: Docker Compose stack (Ollama + backend) started by `install.sh` / `install.ps1`, with CPU, NVIDIA, AMD, or native-Ollama (macOS) variants | OSU College of Engineering HPC cluster: Granite 4.2 30B under vLLM in a Slurm job, reached over the OSU VPN through an SSH tunnel |
+| Model | Granite 4.2 8B (`granite4.2:8b`) | Granite 4.2 30B |
+| Extension | Run from source (F5 in VS Code); no packaged release yet | Same extension, `coboltutor.backendUrl` pointed at the tunnel |
+| Network exposure | Backend published on `127.0.0.1:8000` only; Ollama has no published port | University network and VPN only |
+| Account or infrastructure owner | Each developer (local) | [Name: HPC account and Slurm scripts owner] |
+| Agreed by | [IBM advisor name, date] | Team decision 2026-11-20 (Taylor, Jack, Aditi, Michael, Quinn); [advisor confirmation] |
 
 ## Verification and safeguards
 
-CI should build the components that exist and run tests on every pull request. At least one test should check a known behavior and fail when that behavior breaks. The team should name a preview/test environment and rollback path in `README.md` or `docs/risks.md`; these remain plans until the deployment target is agreed. Require review for changes to API contracts, data formats, authentication, and deployment configuration, following `CONTRIBUTING.md`.
+**CI** (`.github/workflows/ci.yml`) runs on every pull request to `main` and every push to `main`. It has two independent jobs, so a failure in one half does not hide the other's result. Each step matches a command developers can run locally. No step calls a real model: backend tests inject a fake `LLMClient`.
+ 
+| Job | Steps |
+| --- | --- |
+| Backend | `uv sync --locked` (fails if the lockfile is stale), ruff lint, ruff format check, mypy (strict), pytest |
+| Extension | `pnpm install --frozen-lockfile`, type-check (tsc + vue-tsc), vitest, production build (Vite + esbuild) |
+ 
+Tests that fail when a known behavior breaks include:
+ 
+- `test_api.py::test_chat_streams_tokens_then_done`: the SSE contract for `/api/chat`
+- `test_api.py::test_chat_rejects_system_role`: clients cannot override the system prompt
+- `test_agent_chat.py::test_stages_then_tokens_then_done`: the agent pipeline's event order
+- `sse.test.ts`: the extension's parser handles events split across network chunks
+ 
+**Review gate:** [Confirm and describe: branch protection on `main` requiring one approval and both CI jobs before merge.] Changes to the request/event contract, prompts, model or deployment configuration, and the CI workflow need review from someone who owns that area.
+
+## Decisions
+ 
+| Decision | Choice | Record |
+| --- | --- | --- |
+| Delivery surface | VS Code extension | `docs/rfcs/2026-10-25-Delivery-Surface.md`, `docs/rfcs/2026-10-25-vscode-frontend.md` |
+| Frontend | TypeScript, Vue 3, esbuild + Vite, SSE | `docs/stack-justification/UI-decision.md` |
+| Backend | Python 3.12, FastAPI, uv | `docs/stack-justification/backend-decision.md` |
+| Model | IBM Granite 4.2 (chosen over Llama 3 for IBM maintainability after handoff) | `docs/stack-justification/ai-decision.md` |
+| Model hosting | 8B locally via Ollama; 30B on the OSU HPC cluster via vLLM | `docs/rfcs/2026-11-20-granite-model-final` |
+| Structural analysis | Deterministic Python scanner instead of the model, because the 8B model invents paragraphs | `agents/analyzer.py` |
+| Sources | Public COBOL material only | This document |
+ 
+## In progress (not on `main`)
+ 
+| Branch | What it adds | Status |
+| --- | --- | --- |
+| `feature/adaptation-v1` | `StyleProfile` with five 1–5 sliders (learning style, self-efficacy, risk attitude, motivations, information processing; 3 = neutral) as an optional request field, plus profile-dependent prompt wording | Branched before the agent pipeline merged; needs a rebase onto `main` |
+| `rag-template` | Retrieval over public COBOL labs: PostgreSQL 17 + pgvector, `granite-embedding` embeddings, retriever and ingestion | Working test; not merged |
+| `cluster-support` | Slurm and vLLM scripts for the HPC cluster, plus a setup guide | Not merged |
+
+## Open questions
+ 
+- How should the profile change the agent pipeline: Explainer prompt only, or the Critic's checks as well?
+- Which public sources go in the knowledge base, and how are their licenses recorded? The labs in `rag-template` carry a `NOTICE` file.
+- How will answer quality be measured, and what score should fail CI?
